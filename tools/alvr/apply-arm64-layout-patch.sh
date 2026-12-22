@@ -14,3 +14,5 @@ fi
 patch_file="$script_dir/patches/arm64-server.patch"
 git -C "$source_dir" apply --unidiff-zero --check "$patch_file"
 git -C "$source_dir" apply --unidiff-zero "$patch_file"
+cp "$script_dir/patches/ffmpeg-v4l2-device.patch" \
+    "$source_dir/alvr/xtask/patches/0007-droiddeck-v4l2-device.patch"

@@ -1,0 +1,20 @@
+--- a/libavcodec/v4l2_m2m.c
++++ b/libavcodec/v4l2_m2m.c
+@@ -26,0 +27 @@
++#include <stdlib.h>
+@@ -297,0 +299,15 @@
++    const char *dd_venc_socket = getenv("DD_VENC_SOCKET");
++    if (dd_venc_socket && *dd_venc_socket) {
++        snprintf(s->devname, sizeof(s->devname), "/dev/video-enc0");
++        av_log(s->avctx, AV_LOG_DEBUG, "probing DroidDeck device %s\n", s->devname);
++        ret = v4l2_probe_driver(s);
++        if (ret) {
++            av_log(s->avctx, AV_LOG_ERROR, "Could not probe DroidDeck V4L2 device\n");
++            memset(s->devname, 0, sizeof(s->devname));
++            return ret;
++        }
++
++        av_log(s->avctx, AV_LOG_INFO, "Using device %s\n", s->devname);
++        return v4l2_configure_contexts(s);
++    }
++

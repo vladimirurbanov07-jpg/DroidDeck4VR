@@ -59,10 +59,10 @@ index e39582a4..964342f7 100644
 +
 diff --git a/alvr/server_openvr/cpp/platform/linux/EncodePipelineV4L2.cpp b/alvr/server_openvr/cpp/platform/linux/EncodePipelineV4L2.cpp
 new file mode 100644
-index 00000000..0635e173
+index 00000000..7b74cf0f
 --- /dev/null
 +++ b/alvr/server_openvr/cpp/platform/linux/EncodePipelineV4L2.cpp
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,153 @@
 +#include "EncodePipelineV4L2.h"
 +
 +#include "FormatConverter.h"
@@ -79,7 +79,6 @@ index 00000000..0635e173
 +
 +extern "C" {
 +#include <libavcodec/avcodec.h>
-+#include <libavutil/dict.h>
 +#include <libavutil/frame.h>
 +#include <libavutil/pixfmt.h>
 +}
@@ -153,16 +152,9 @@ index 00000000..0635e173
 +    encoder_ctx->rc_max_rate = encoder_ctx->bit_rate;
 +    encoder_ctx->rc_buffer_size = encoder_ctx->bit_rate / settings->m_refreshRate;
 +
-+    AVDictionary* options = nullptr;
-+    av_dict_set(&options, "device", "/dev/video-enc0", 0);
-+    const int open_result = avcodec_open2(encoder_ctx, codec, &options);
-+    const bool device_option_unused = av_dict_get(options, "device", nullptr, 0) != nullptr;
-+    av_dict_free(&options);
++    const int open_result = avcodec_open2(encoder_ctx, codec, nullptr);
 +    if (open_result < 0) {
 +        throw alvr::AvException("Cannot open DroidDeck V4L2 encoder:", open_result);
-+    }
-+    if (device_option_unused) {
-+        throw std::runtime_error("FFmpeg V4L2 encoder did not accept the DroidDeck device path");
 +    }
 +
 +    frame = av_frame_alloc();
