@@ -11,6 +11,6 @@ if [[ "$actual_revision" != "$expected_revision" ]]; then
     exit 1
 fi
 
-patch_file="$script_dir/patches/arm64-openvr-layout.patch"
+patch_file="$script_dir/patches/arm64-server.patch"
 git -C "$source_dir" apply --unidiff-zero --check "$patch_file"
 git -C "$source_dir" apply --unidiff-zero "$patch_file"

@@ -1,8 +1,11 @@
 # ALVR ARM64 experiment
 
-`apply-arm64-layout-patch.sh` applies a small patch to ALVR revision
+`apply-arm64-layout-patch.sh` applies an experimental patch to ALVR revision
 `d20d507b1f7184702f59f93730c1ffeaa14e8df5`. It changes SteamVR/OpenVR paths
-from `linux64` to `linuxarm64` when the ALVR components are built for AArch64.
+to `linuxarm64` on AArch64 and adds a Linux V4L2 M2M encoder path. When
+`DD_VENC_SOCKET` is set, ALVR tries `/dev/video-enc0` through FFmpeg's
+`h264_v4l2m2m` or `hevc_v4l2m2m` encoder; that device is provided by
+DroidDeck's preload and Android MediaCodec bridge.
 
 Apply it to a clean checkout of that exact ALVR revision:
 
@@ -12,7 +15,8 @@ git -C alvr checkout d20d507b1f7184702f59f93730c1ffeaa14e8df5
 bash tools/alvr/apply-arm64-layout-patch.sh alvr
 ```
 
-This is only a path-layout step. It does not provide ARM64 FFmpeg/x264
-dependencies, connect ALVR to DroidDeck's Android MediaCodec bridge, or make
-the external-headset mode functional. Building and testing with a Quest remain
-outstanding.
+The patch does not provide prebuilt ARM64 FFmpeg/x264 dependencies or launch
+ALVR from DroidDeck. The V4L2 path is experimental: it copies GPU-converted
+NV12 frames through CPU memory and uses a fixed 30 Mbit/s target without
+runtime bitrate changes. Neither the ALVR server build nor streaming to a
+Quest has been verified.

@@ -1,0 +1,284 @@
+diff --git a/alvr/dashboard/src/steamvr_launcher/linux_steamvr.rs b/alvr/dashboard/src/steamvr_launcher/linux_steamvr.rs
+index 3791c357..d560234f 100644
+--- a/alvr/dashboard/src/steamvr_launcher/linux_steamvr.rs
++++ b/alvr/dashboard/src/steamvr_launcher/linux_steamvr.rs
+@@ -20,0 +21,5 @@ pub fn maybe_wrap_vrcompositor_launcher() -> alvr_common::anyhow::Result<()> {
++    let steamvr_arch = if cfg!(target_arch = "aarch64") {
++        "linuxarm64"
++    } else {
++        "linux64"
++    };
+@@ -23 +28 @@ pub fn maybe_wrap_vrcompositor_launcher() -> alvr_common::anyhow::Result<()> {
+-        .join("linux64");
++        .join(steamvr_arch);
+diff --git a/alvr/filesystem/src/lib.rs b/alvr/filesystem/src/lib.rs
+index cc0e2e6b..5de62af7 100644
+--- a/alvr/filesystem/src/lib.rs
++++ b/alvr/filesystem/src/lib.rs
+@@ -232 +232,5 @@ impl Layout {
+-            "linux64"
++            if cfg!(target_arch = "aarch64") {
++                "linuxarm64"
++            } else {
++                "linux64"
++            }
+diff --git a/alvr/server_openvr/build.rs b/alvr/server_openvr/build.rs
+index e47dcc8e..28a079cf 100644
+--- a/alvr/server_openvr/build.rs
++++ b/alvr/server_openvr/build.rs
+@@ -215,0 +216,5 @@ fn main() {
++        let openvr_platform = if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("aarch64") {
++            "linuxarm64"
++        } else {
++            "linux64"
++        };
+@@ -219 +224,2 @@ fn main() {
+-                .join("openvr/lib/linux64")
++                .join("openvr/lib")
++                .join(openvr_platform)
+diff --git a/alvr/server_openvr/cpp/platform/linux/EncodePipeline.cpp b/alvr/server_openvr/cpp/platform/linux/EncodePipeline.cpp
+index e39582a4..964342f7 100644
+--- a/alvr/server_openvr/cpp/platform/linux/EncodePipeline.cpp
++++ b/alvr/server_openvr/cpp/platform/linux/EncodePipeline.cpp
+@@ -5,0 +6 @@
++#include "EncodePipelineV4L2.h"
+@@ -9,0 +11,2 @@
++#include <cstdlib>
++
+@@ -31,0 +35,11 @@ std::unique_ptr<alvr::EncodePipeline> alvr::EncodePipeline::Create(
++    const char* venc_socket = std::getenv("DD_VENC_SOCKET");
++    if (!Settings_Instance()->m_forceSwEncoding && venc_socket && *venc_socket) {
++        try {
++            auto v4l2 = std::make_unique<alvr::EncodePipelineV4L2>(render, width, height);
++            Info("Using DroidDeck V4L2/MediaCodec encoder");
++            return v4l2;
++        } catch (std::exception& e) {
++            Warn("Failed to create DroidDeck V4L2/MediaCodec encoder: %s", e.what());
++        }
++    }
++
+diff --git a/alvr/server_openvr/cpp/platform/linux/EncodePipelineV4L2.cpp b/alvr/server_openvr/cpp/platform/linux/EncodePipelineV4L2.cpp
+new file mode 100644
+index 00000000..0635e173
+--- /dev/null
++++ b/alvr/server_openvr/cpp/platform/linux/EncodePipelineV4L2.cpp
+@@ -0,0 +1,161 @@
++#include "EncodePipelineV4L2.h"
++
++#include "FormatConverter.h"
++#include "Renderer.h"
++#include "alvr_server/Logger.h"
++#include "alvr_server/bindings.h"
++#include "ffmpeg_helper.h"
++
++#include <chrono>
++#include <climits>
++#include <cstring>
++#include <stdexcept>
++#include <string>
++
++extern "C" {
++#include <libavcodec/avcodec.h>
++#include <libavutil/dict.h>
++#include <libavutil/frame.h>
++#include <libavutil/pixfmt.h>
++}
++
++namespace {
++
++const char* encoder_name(int codec) {
++    switch (codec) {
++    case ALVR_CODEC_H264:
++        return "h264_v4l2m2m";
++    case ALVR_CODEC_HEVC:
++        return "hevc_v4l2m2m";
++    default:
++        throw std::runtime_error("DroidDeck MediaCodec supports H.264 and HEVC only");
++    }
++}
++
++}
++
++alvr::EncodePipelineV4L2::EncodePipelineV4L2(Renderer* render, uint32_t frame_width, uint32_t frame_height)
++    : width(frame_width), height(frame_height) {
++    const auto* settings = Settings_Instance();
++    if (width < 64 || height < 64 || (width & 1) || (height & 1) || settings->m_refreshRate <= 0) {
++        throw std::runtime_error("Invalid dimensions or refresh rate for DroidDeck V4L2 encoder");
++    }
++    if (settings->m_codec == ALVR_CODEC_AV1 || settings->m_use10bitEncoder) {
++        throw std::runtime_error("DroidDeck MediaCodec path supports 8-bit H.264 and HEVC only");
++    }
++
++    converter = std::make_unique<RgbToYuv420>(
++        render, render->GetOutput().image, render->GetOutput().imageInfo, render->GetOutput().semaphore
++    );
++
++    const char* name = encoder_name(settings->m_codec);
++    const AVCodec* codec = avcodec_find_encoder_by_name(name);
++    if (!codec) {
++        throw std::runtime_error(std::string("FFmpeg encoder not available: ") + name);
++    }
++
++    encoder_ctx = avcodec_alloc_context3(codec);
++    if (!encoder_ctx) {
++        throw std::runtime_error("Failed to allocate DroidDeck V4L2 encoder context");
++    }
++    encoder_ctx->width = width;
++    encoder_ctx->height = height;
++    encoder_ctx->pix_fmt = AV_PIX_FMT_NV12;
++    encoder_ctx->time_base = AVRational{1, 1000000000};
++    encoder_ctx->framerate = AVRational{settings->m_refreshRate, 1};
++    encoder_ctx->sample_aspect_ratio = AVRational{1, 1};
++    encoder_ctx->color_range = AVCOL_RANGE_MPEG;
++    encoder_ctx->max_b_frames = 0;
++    encoder_ctx->gop_size = INT_MAX;
++    encoder_ctx->flags |= AV_CODEC_FLAG_LOW_DELAY;
++    if (settings->m_codec == ALVR_CODEC_H264) {
++        switch (settings->m_h264Profile) {
++        case ALVR_H264_PROFILE_BASELINE:
++            encoder_ctx->profile = AV_PROFILE_H264_BASELINE;
++            break;
++        case ALVR_H264_PROFILE_MAIN:
++            encoder_ctx->profile = AV_PROFILE_H264_MAIN;
++            break;
++        default:
++        case ALVR_H264_PROFILE_HIGH:
++            encoder_ctx->profile = AV_PROFILE_H264_HIGH;
++            break;
++        }
++    } else {
++        encoder_ctx->profile = AV_PROFILE_HEVC_MAIN;
++    }
++    encoder_ctx->bit_rate = 30'000'000;
++    encoder_ctx->rc_max_rate = encoder_ctx->bit_rate;
++    encoder_ctx->rc_buffer_size = encoder_ctx->bit_rate / settings->m_refreshRate;
++
++    AVDictionary* options = nullptr;
++    av_dict_set(&options, "device", "/dev/video-enc0", 0);
++    const int open_result = avcodec_open2(encoder_ctx, codec, &options);
++    const bool device_option_unused = av_dict_get(options, "device", nullptr, 0) != nullptr;
++    av_dict_free(&options);
++    if (open_result < 0) {
++        throw alvr::AvException("Cannot open DroidDeck V4L2 encoder:", open_result);
++    }
++    if (device_option_unused) {
++        throw std::runtime_error("FFmpeg V4L2 encoder did not accept the DroidDeck device path");
++    }
++
++    frame = av_frame_alloc();
++    if (!frame) {
++        throw std::runtime_error("Failed to allocate DroidDeck V4L2 input frame");
++    }
++    frame->format = AV_PIX_FMT_NV12;
++    frame->width = width;
++    frame->height = height;
++    const int buffer_result = av_frame_get_buffer(frame, 32);
++    if (buffer_result < 0) {
++        av_frame_free(&frame);
++        throw alvr::AvException("Cannot allocate DroidDeck V4L2 input buffer:", buffer_result);
++    }
++}
++
++alvr::EncodePipelineV4L2::~EncodePipelineV4L2() {
++    av_frame_free(&frame);
++}
++
++void alvr::EncodePipelineV4L2::PushFrame(uint64_t targetTimestampNs, bool idr) {
++    if (av_frame_make_writable(frame) < 0) {
++        throw std::runtime_error("DroidDeck V4L2 input frame is not writable");
++    }
++
++    uint8_t* source[3]{};
++    int source_stride[3]{};
++    converter->Convert(source, source_stride);
++    converter->Sync();
++
++    for (uint32_t row = 0; row < height; row++) {
++        std::memcpy(frame->data[0] + (size_t)row * frame->linesize[0],
++                    source[0] + (size_t)row * source_stride[0], width);
++    }
++    for (uint32_t row = 0; row < height / 2; row++) {
++        auto* uv = frame->data[1] + (size_t)row * frame->linesize[1];
++        const auto* u = source[1] + (size_t)row * source_stride[1];
++        const auto* v = source[2] + (size_t)row * source_stride[2];
++        for (uint32_t column = 0; column < width / 2; column++) {
++            uv[column * 2] = u[column];
++            uv[column * 2 + 1] = v[column];
++        }
++    }
++
++    frame->pts = targetTimestampNs;
++    frame->pict_type = idr ? AV_PICTURE_TYPE_I : AV_PICTURE_TYPE_NONE;
++    timestamp.gpu = converter->GetTimestamp();
++    timestamp.cpu = std::chrono::duration_cast<std::chrono::nanoseconds>(
++                        std::chrono::steady_clock::now().time_since_epoch()
++    )
++                        .count();
++
++    const int result = avcodec_send_frame(encoder_ctx, frame);
++    if (result < 0) {
++        throw alvr::AvException("DroidDeck V4L2 encode submission failed:", result);
++    }
++}
++
++int alvr::EncodePipelineV4L2::GetCodec() {
++    return Settings_Instance()->m_codec;
++}
+diff --git a/alvr/server_openvr/cpp/platform/linux/EncodePipelineV4L2.h b/alvr/server_openvr/cpp/platform/linux/EncodePipelineV4L2.h
+new file mode 100644
+index 00000000..b08f2ea5
+--- /dev/null
++++ b/alvr/server_openvr/cpp/platform/linux/EncodePipelineV4L2.h
+@@ -0,0 +1,28 @@
++#pragma once
++
++#include "EncodePipeline.h"
++
++#include <memory>
++
++class FormatConverter;
++class Renderer;
++struct AVFrame;
++
++namespace alvr {
++
++class EncodePipelineV4L2 : public EncodePipeline {
++public:
++    EncodePipelineV4L2(Renderer* render, uint32_t width, uint32_t height);
++    ~EncodePipelineV4L2() override;
++
++    void PushFrame(uint64_t targetTimestampNs, bool idr) override;
++    int GetCodec() override;
++
++private:
++    std::unique_ptr<FormatConverter> converter;
++    AVFrame* frame = nullptr;
++    uint32_t width = 0;
++    uint32_t height = 0;
++};
++
++}
+diff --git a/alvr/xtask/src/build.rs b/alvr/xtask/src/build.rs
+index 90a17f59..119063b1 100644
+--- a/alvr/xtask/src/build.rs
++++ b/alvr/xtask/src/build.rs
+@@ -244,0 +245,5 @@ pub fn build_streamer(
++        let openvr_platform = if cfg!(target_arch = "aarch64") {
++            "linuxarm64"
++        } else {
++            "linux64"
++        };
+@@ -246 +251,4 @@ pub fn build_streamer(
+-            afs::workspace_dir().join("openvr/bin/linux64/libopenvr_api.so"),
++            afs::workspace_dir()
++                .join("openvr/bin")
++                .join(openvr_platform)
++                .join("libopenvr_api.so"),
+diff --git a/alvr/xtask/src/dependencies.rs b/alvr/xtask/src/dependencies.rs
+index 4c4c8793..fc6d0818 100644
+--- a/alvr/xtask/src/dependencies.rs
++++ b/alvr/xtask/src/dependencies.rs
+@@ -241,0 +242,3 @@ pub fn build_ffmpeg_linux(enable_nvenc: bool, deps_path: &Path) {
++        "--enable-v4l2-m2m",
++        "--enable-encoder=h264_v4l2m2m",
++        "--enable-encoder=hevc_v4l2m2m",
