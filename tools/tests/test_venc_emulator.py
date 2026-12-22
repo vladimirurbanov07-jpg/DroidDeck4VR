@@ -77,6 +77,13 @@ int main(void) {
             struct v4l2_control k = { V4L2_CID_MPEG_VIDEO_FORCE_KEY_FRAME, 1 };
             call(VIDIOC_S_CTRL, &k);
         }
+        if (frame == 2) {
+            struct v4l2_ext_control bitrate = { .id = V4L2_CID_MPEG_VIDEO_BITRATE, .value = 6000000 };
+            struct v4l2_ext_controls controls = {
+                .ctrl_class = V4L2_CTRL_CLASS_MPEG, .count = 1, .controls = &bitrate
+            };
+            if (call(VIDIOC_S_EXT_CTRLS, &controls)) return 18;
+        }
         if (call(VIDIOC_QBUF, &b)) return 14;
         if (call(VIDIOC_DQBUF, &cb)) return 15;
         printf("%d %u %d %ld %.*s\n", frame, cp.bytesused, !!(cb.flags & V4L2_BUF_FLAG_KEYFRAME),
@@ -199,7 +206,7 @@ class FakeEncoder(threading.Thread):
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         self.listener.bind(path)
         self.listener.listen(1)
-        self.configs, self.frames, self.touches = [], [], []
+        self.configs, self.frames, self.bitrates, self.touches = [], [], [], []
 
     def run(self):
         while True:
@@ -222,6 +229,8 @@ class FakeEncoder(threading.Thread):
             kind = struct.unpack_from('<I', msg)[0]
             if kind == 5:
                 self.touches.append(struct.unpack('<IIII', msg)[1:])
+            elif kind == 4:
+                self.bitrates.append(struct.unpack('<II', msg)[1])
             elif kind == 1:
                 c = CONFIG.unpack(msg)
                 self.configs.append(c)
@@ -261,6 +270,7 @@ class VencEmulatorTest(unittest.TestCase):
             self.assertEqual(config[1], 1)
             self.assertEqual(config[2:6], (640, 360, 640, 360))
             self.assertEqual(config[8], 8000000)
+            self.assertEqual(server.bitrates, [6000000])
             self.assertEqual([f[1] for f in server.frames], [0, 1, 0])
             self.assertEqual([f[2] for f in server.frames], [0, 1000000, 2000000])
             self.assertTrue(all(f[0] == 640 * 360 * 3 // 2 for f in server.frames))

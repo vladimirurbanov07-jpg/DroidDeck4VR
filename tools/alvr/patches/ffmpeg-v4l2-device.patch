@@ -18,3 +18,17 @@
 +        return v4l2_configure_contexts(s);
 +    }
 +
+--- a/libavcodec/v4l2_m2m.h
++++ b/libavcodec/v4l2_m2m.h
+@@ -55,0 +56 @@
++    int64_t last_bitrate;
+--- a/libavcodec/v4l2_m2m_enc.c
++++ b/libavcodec/v4l2_m2m_enc.c
+@@ -197,0 +198 @@
++    s->last_bitrate = avctx->bit_rate;
+@@ -278,0 +280,5 @@
++    if (frame && s->last_bitrate != avctx->bit_rate) {
++        v4l2_set_ext_ctrl(s, MPEG_CID(BITRATE), avctx->bit_rate, "bit rate", 1);
++        s->last_bitrate = avctx->bit_rate;
++    }
++

@@ -20,7 +20,8 @@ bash tools/alvr/apply-arm64-layout-patch.sh alvr
 
 The patch does not provide prebuilt ARM64 FFmpeg/x264 dependencies or launch
 ALVR from DroidDeck. The V4L2 path is experimental: it copies GPU-converted
-NV12 frames through CPU memory and uses a fixed 30 Mbit/s target without
-runtime bitrate changes. The FFmpeg patch and end-to-end encoder path have not
-been built or tested; neither the ALVR server build nor streaming to a Quest
-has been verified.
+NV12 frames through CPU memory and starts at a 30 Mbit/s target. The FFmpeg
+patch forwards ALVR's runtime bitrate changes through the V4L2 control to
+MediaCodec. The FFmpeg patch and end-to-end encoder path have not been built or
+tested; neither the ALVR server build nor streaming to a Quest has been
+verified.

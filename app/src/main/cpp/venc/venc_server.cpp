@@ -462,9 +462,14 @@ private:
     void set_bitrate(uint32_t bitrate) {
         if (!codec_) return;
         AMediaFormat *p = AMediaFormat_new();
+        if (!p) {
+            LOG("could not allocate bitrate format");
+            return;
+        }
         AMediaFormat_setInt32(p, "video-bitrate", (int32_t)std::max(bitrate, 500000u));
-        AMediaCodec_setParameters(codec_, p);
+        media_status_t status = AMediaCodec_setParameters(codec_, p);
         AMediaFormat_delete(p);
+        if (status != AMEDIA_OK) LOG("failed to set encoder bitrate to %u: %d", bitrate, status);
     }
 
     bool encode(const venc_frame &f, uint32_t *bytes, bool *key) {
