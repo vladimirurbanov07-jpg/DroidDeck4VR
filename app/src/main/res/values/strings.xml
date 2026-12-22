@@ -961,6 +961,11 @@
     <string name="cardboard_recenter_button">Recenter</string>
     <string name="vr_title">VR</string>
     <string name="steamvr_title">SteamVR</string>
+    <string name="vr_output_mode">VR output</string>
+    <string name="vr_output_hint">Choose where SteamVR renders.</string>
+    <string name="vr_output_local">This device</string>
+    <string name="vr_output_external">External headset (ALVR, experimental)</string>
+    <string name="vr_output_external_unavailable">ALVR server support is not ready yet. Stay in local mode for now.</string>
     <string name="steamvr_enter">Enter SteamVR</string>
     <string name="steamvr_checking">Checking SteamVR…</string>
     <string name="cardboard_steamvr">SteamVR (experimental)</string>

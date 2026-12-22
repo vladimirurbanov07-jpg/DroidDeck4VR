@@ -31,7 +31,7 @@ class CardboardTest {
 
     @Test fun settingsRoundTripAndClamp() {
         val c = Cardboard(enabled = true, source = Cardboard.SOURCE_SBS, viewer = "none", ipdMm = 70,
-            screenWidthDm = 55, screenDistanceDm = 25, headTracking = false)
+            screenWidthDm = 55, screenDistanceDm = 25, headTracking = false, vrOutput = Cardboard.OUTPUT_EXTERNAL)
         assertEquals(c, Cardboard.decode(c.encode()))
         val flat = c.copy(source = Cardboard.SOURCE_FLAT)
         assertEquals(flat, Cardboard.decode(flat.encode()))
@@ -40,6 +40,7 @@ class CardboardTest {
         assertEquals(5, wild.screenWidthDm)
         assertEquals(Cardboard.Viewer.CARDBOARD_V2.id, wild.viewer)
         assertEquals(Cardboard.SOURCE_SCREEN, wild.source)
+        assertEquals(Cardboard.OUTPUT_LOCAL, wild.vrOutput)
         assertEquals(Cardboard.OFF, Cardboard.decode(JSONObject()))
     }
 

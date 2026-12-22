@@ -312,6 +312,8 @@ class DrawerActions(
     val screenEffectsAppliesToLiveOutput: Boolean = true,
     val cardboard: Cardboard = Cardboard.OFF,
     val cardboardSensor: Boolean = false,
+    val vrOutput: Int = Cardboard.OUTPUT_LOCAL,
+    val onVrOutput: (Int) -> Unit = {},
     val steamVr: SteamVr.Status? = null,
     val steamVrPercent: Int? = null,
     val glassesPresent: Boolean = false,
@@ -1230,7 +1232,7 @@ private fun DrawerVrPage(host: MenuHost, a: DrawerActions, glasses: com.droiddec
             outputActive = a.glassesOutput, steamVrRunning = running)
         VrControllerGroups(host, track)
     }
-    SteamVrGroup(a, track)
+    SteamVrGroup(host, a, track)
     if (!a.glassesOutput) CardboardGroup(host, a, track)
 }
 
@@ -1784,9 +1786,15 @@ private fun CardboardGroup(host: MenuHost, a: DrawerActions, track: (String) -> 
 }
 
 @Composable
-private fun SteamVrGroup(a: DrawerActions, track: (String) -> Modifier) {
+private fun SteamVrGroup(host: MenuHost, a: DrawerActions, track: (String) -> Modifier) {
     SettingsGroup(stringResource(R.string.steamvr_title), key = "vr-steamvr",
         tag = if (a.steamVr == SteamVr.Status.RUNNING) stringResource(R.string.drawer_tag_running) else null) {
+        ChoiceRow(host, "vr-output", stringResource(R.string.vr_output_mode),
+            stringResource(R.string.vr_output_hint),
+            listOf(
+                Cardboard.OUTPUT_LOCAL to stringResource(R.string.vr_output_local),
+                Cardboard.OUTPUT_EXTERNAL to stringResource(R.string.vr_output_external),
+            ), a.vrOutput, chipModifier = track("vr-output"), onPick = a.onVrOutput)
         val vrLabel = stringResource(R.string.cardboard_steamvr)
         val enterLabel = stringResource(if (a.immersiveSteamVr) R.string.steamvr_enter else R.string.cardboard_steamvr_start)
         @Composable fun button(label: String, text: String, action: String) {
