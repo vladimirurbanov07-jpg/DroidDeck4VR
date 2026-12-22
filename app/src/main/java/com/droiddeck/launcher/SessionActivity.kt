@@ -2144,6 +2144,13 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             cardboard = cardboard,
             cardboardSensor = hasRotationSensor,
             onCardboard = { c -> SessionPrefs.setCardboard(this@SessionActivity, c); applyCardboard(c) },
+            vrOutput = cardboard.vrOutput,
+            onVrOutput = { mode ->
+                val updated = cardboard.copy(vrOutput = mode)
+                SessionPrefs.setCardboard(this@SessionActivity, updated)
+                cardboard = updated
+                applyCardboard(updated)
+            },
             onCardboardRecenter = { headTracker?.recenter() },
             glassesPresent = glasses.present,
             glassesOutput = glassesOutputActive,
@@ -7966,6 +7973,10 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     }
 
     private fun steamVrAction(action: String) {
+        if (action == "start" && cardboard.vrOutput == com.droiddeck.launcher.gpu.Cardboard.OUTPUT_EXTERNAL) {
+            Toast.makeText(this, R.string.vr_output_external_unavailable, Toast.LENGTH_LONG).show()
+            return
+        }
         if (action == "start" && com.droiddeck.launcher.session.QuestExperimental.isSupported()) {
             startActivity(android.content.Intent(this, QuestXrActivity::class.java))
             return

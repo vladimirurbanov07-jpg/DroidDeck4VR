@@ -13,6 +13,7 @@ data class Cardboard(
     val screenDistanceDm: Int = 30,
     val headTracking: Boolean = true,
     val mono: Boolean = false,
+    val vrOutput: Int = OUTPUT_LOCAL,
 ) {
     val lens: Viewer get() = Viewer.byId(viewer)
 
@@ -26,6 +27,7 @@ data class Cardboard(
     fun encode(): JSONObject = JSONObject()
         .put("enabled", enabled).put("source", source).put("viewer", viewer).put("ipdMm", ipdMm)
         .put("screenWidthDm", screenWidthDm).put("screenDistanceDm", screenDistanceDm).put("headTracking", headTracking)
+        .put("vrOutput", vrOutput)
 
     enum class Viewer(val id: String, val k1: Float, val k2: Float, val screenToLensMm: Float,
                       val lensSeparationMm: Float, val chroma: Float, val fallbackFovDeg: Float) {
@@ -44,6 +46,8 @@ data class Cardboard(
         const val SOURCE_SBS = 1
         const val SOURCE_FLAT = 2
         const val SOURCE_VR = 3
+        const val OUTPUT_LOCAL = 0
+        const val OUTPUT_EXTERNAL = 1
 
         val OFF = Cardboard()
 
@@ -55,6 +59,7 @@ data class Cardboard(
             screenWidthDm = json.optInt("screenWidthDm", 40).coerceIn(5, 200),
             screenDistanceDm = json.optInt("screenDistanceDm", 30).coerceIn(5, 200),
             headTracking = json.optBoolean("headTracking", true),
+            vrOutput = json.optInt("vrOutput", OUTPUT_LOCAL).takeIf { it == OUTPUT_EXTERNAL } ?: OUTPUT_LOCAL,
         )
 
         fun fovDeg(viewer: Viewer, panelHeightMm: Float): Float {
